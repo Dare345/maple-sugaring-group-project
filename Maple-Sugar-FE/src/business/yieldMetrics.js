@@ -9,22 +9,22 @@
 import { FINISHED_SUGAR_PERCENT, sapToSyrupRatio } from './sugarContent';
 
 /** Liquid sap a bucket holds before it overflows. */
-export const BUCKET_CAPACITY_GALLONS = 10;
+export const BUCKET_CAPACITY_GALLONS = 5;
 /** Frozen sap can stack above the rim, so an iced bucket may weigh more. */
-export const ICE_CAPACITY_GALLONS = 14;
+export const ICE_CAPACITY_GALLONS = 6;
 /**
  * Raw sap is mostly water (about 2–3% sugar), so a gallon weighs about the
- * same as water. 10 gallons is 83.4 lb of sap. An empty 10 gallon bucket is
- * another 2–3 lb, so a full liquid bucket is about 85–86 lb on the scale.
+ * same as water. 5 gallons is 41.7 lb of sap. An empty 5 gallon bucket is
+ * another 2–3 lb, so a full liquid bucket is about 44 lb on the scale.
  * Ice can stack above the rim and weigh more than this.
  */
 export const LB_PER_GALLON = 8.34;
-/** Net sap weight at the 10 gallon liquid line. */
+/** Net sap weight at the 5 gallon liquid line. */
 export const BUCKET_CAPACITY_LB = BUCKET_CAPACITY_GALLONS * LB_PER_GALLON;
 /** Net sap weight allowed when the bucket is tagged as icy. */
 export const ICE_CAPACITY_LB = ICE_CAPACITY_GALLONS * LB_PER_GALLON;
 /** Within this much of the liquid line, the bucket is treated as full. */
-export const FULL_MARGIN_LB = 4;
+export const FULL_MARGIN_LB = 10;
 
 export function netWeight(grossWeight, tareWeight = 0) {
   if (grossWeight == null) return null;
@@ -41,6 +41,30 @@ export function isFull(grossWeight, tareWeight = 0) {
   const net = netWeight(grossWeight, tareWeight);
   if (net == null) return false;
   return net >= BUCKET_CAPACITY_LB - FULL_MARGIN_LB;
+}
+
+/**
+ * Share of the liquid line at which a collection should be scheduled (FR-003).
+ * Full only triggers within FULL_MARGIN_LB of the rim, which on a fast run is
+ * one or two reports from spilling; this leaves time to get a collector out.
+ * Mirrors COLLECTION_NEEDED_FRACTION in the backend's thresholds.js.
+ */
+export const COLLECTION_NEEDED_FRACTION = 0.75;
+
+export const BucketLevel = Object.freeze({ OK: 'ok', COLLECT: 'collect', FULL: 'full' });
+
+/** How urgent the bucket is: full, needs collecting soon, or fine. Null with no weight. */
+export function bucketLevel(grossWeight, tareWeight = 0) {
+  const net = netWeight(grossWeight, tareWeight);
+  if (net == null) return null;
+  if (net >= BUCKET_CAPACITY_LB - FULL_MARGIN_LB) return BucketLevel.FULL;
+  if (net >= BUCKET_CAPACITY_LB * COLLECTION_NEEDED_FRACTION) return BucketLevel.COLLECT;
+  return BucketLevel.OK;
+}
+
+/** Past the collection line but not yet full. */
+export function needsCollection(grossWeight, tareWeight = 0) {
+  return bucketLevel(grossWeight, tareWeight) === BucketLevel.COLLECT;
 }
 
 /** A negative net weight means the load cell lost the bucket entirely. */
